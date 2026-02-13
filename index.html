@@ -1,0 +1,264 @@
+# CBSE_AUTOMATION
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>CBSE Seating Plan Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+body{
+    font-family:"Times New Roman", Times, serif;
+    margin:20px;
+}
+
+input,select,button{
+    padding:6px;
+    margin:5px;
+    font-family:"Times New Roman", Times, serif;
+}
+
+.a4{
+    width:210mm;
+    min-height:297mm;
+    padding:15mm;
+    font-family:"Times New Roman", Times, serif;
+}
+
+.header{
+    text-align:center;
+    font-weight:bold;
+    font-size:18px;
+}
+
+.subline{
+    display:flex;
+    justify-content:space-between;
+    font-size:14px;
+    margin-top:5px;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+}
+
+td,th{
+    border:1px solid black;
+}
+
+.rollTable td, .rollTable th{
+    height:34px;
+    font-size:14px;
+    text-align:left;
+}
+
+.invTable td{
+    font-size:12px;
+    height:22px;
+    text-align:left;
+}
+
+.equalcol{
+    width:10%;
+}
+
+@media print{
+    body * { visibility:hidden; }
+    #printArea, #printArea * { visibility:visible; }
+    #printArea{
+        position:absolute;
+        left:0;
+        top:0;
+        width:100%;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<h2>CBSE Seating Plan Generator</h2>
+
+Exam Name:
+<input type="text" id="examName"><br>
+
+Year:
+<input type="text" id="examYear"><br>
+
+Centre Name:
+<input type="text" id="centreName"><br>
+
+Centre Number:
+<input type="text" id="centreNumber"><br>
+
+Subject Name:
+<input type="text" id="subjectName"><br>
+
+Exam Date:
+<input type="date" id="examDate"><br>
+
+Excel File:
+<input type="file" id="excelFile" accept=".xlsx"><br>
+
+<button onclick="loadExcel()">Load Subjects</button>
+
+<br><br>
+
+Subject Code:
+<select id="subjectSelect" onchange="prepareRooms()">
+<option>Select Subject</option>
+</select>
+
+<div id="roomInputs"></div>
+
+<button onclick="generatePlan()">Generate Seating Plan</button>
+
+<div id="printArea"></div>
+
+<script>
+
+let excelData=[];
+let subjectColumns=[];
+let filteredStudents=[];
+
+function caps(t){
+    return t ? t.toUpperCase() : "";
+}
+
+function loadExcel(){
+
+    let file=document.getElementById("excelFile").files[0];
+    let reader=new FileReader();
+
+    reader.onload=function(e){
+        let data=new Uint8Array(e.target.result);
+        let wb=XLSX.read(data,{type:'array'});
+        let sheet=wb.Sheets[wb.SheetNames[0]];
+        excelData=XLSX.utils.sheet_to_json(sheet);
+
+        let headers=Object.keys(excelData[0]);
+        subjectColumns=headers.slice(1);
+
+        let dropdown=document.getElementById("subjectSelect");
+        dropdown.innerHTML="<option>Select Subject</option>";
+
+        subjectColumns.forEach(sub=>{
+            dropdown.innerHTML+="<option value='"+sub+"'>"+sub+"</option>";
+        });
+    }
+
+    reader.readAsArrayBuffer(file);
+}
+
+function prepareRooms(){
+
+    let subject=document.getElementById("subjectSelect").value;
+    if(subject==="Select Subject") return;
+
+    filteredStudents=excelData
+        .filter(row=>row[subject]==1)
+        .map(row=>row.ROLL_NO);
+
+    let roomsNeeded=Math.ceil(filteredStudents.length/24);
+
+    let div=document.getElementById("roomInputs");
+    div.innerHTML="<h3>Total Students: "+filteredStudents.length+
+                  " | Rooms Needed: "+roomsNeeded+"</h3>";
+
+    for(let i=0;i<roomsNeeded;i++){
+        div.innerHTML+="Room "+(i+1)+": <input type='text' id='room"+i+"'><br>";
+    }
+}
+
+function generatePlan(){
+
+    let examName=caps(document.getElementById("examName").value);
+    let year=caps(document.getElementById("examYear").value);
+    let centreName=caps(document.getElementById("centreName").value);
+    let centreNumber=caps(document.getElementById("centreNumber").value);
+    let subjectCode=caps(document.getElementById("subjectSelect").value);
+    let subjectName=caps(document.getElementById("subjectName").value);
+    let subject=subjectName+" ("+subjectCode+")";
+    let date=document.getElementById("examDate").value;
+
+    let roomsNeeded=Math.ceil(filteredStudents.length/24);
+    let output="";
+
+    for(let r=0;r<roomsNeeded;r++){
+
+        let students=filteredStudents.slice(r*24,(r+1)*24);
+        let roomName=caps(document.getElementById("room"+r).value);
+
+        output+="<div class='a4'>";
+
+        output+="<div class='header'>"+examName+" - "+year+" SEATING PLAN</div>";
+
+        output+="<div class='subline'><div><b>CENTRE:</b> "+centreName+
+                "</div><div><b>CENTRE NUMBER:</b> "+centreNumber+"</div></div>";
+
+        output+="<div class='subline'><div><b>SUBJECT:</b> "+subject+
+                "</div><div><b>DATE:</b> "+date+
+                "</div><div><b>ROOM:</b> "+roomName+"</div></div>";
+
+        output+="<table class='rollTable'>";
+
+        output+="<tr>";
+        for(let i=0;i<5;i++){
+            output+="<th class='equalcol'>ROLL NO</th>";
+            output+="<th class='equalcol'>TEST BOOKLET NO</th>";
+        }
+        output+="</tr>";
+
+        let index=0;
+
+        for(let row=0;row<5;row++){
+            output+="<tr>";
+            for(let col=0;col<5;col++){
+                if(index<students.length){
+                    output+="<td class='equalcol'>"+students[index]+"</td>";
+                    output+="<td class='equalcol'></td>";
+                }else{
+                    output+="<td class='equalcol'></td><td class='equalcol'></td>";
+                }
+                index++;
+            }
+            output+="</tr>";
+        }
+
+        output+="</table>";
+
+        // REGD / PRESENT / ABSENT line
+        output+="<br>";
+        output+="<div style='display:flex;justify-content:space-between;font-size:14px;'>";
+        output+="<div><b>REGD:</b> "+students.length+
+                " &nbsp;&nbsp; <b>PRESENT:</b> _____ &nbsp;&nbsp; </div>";
+        output+="<div><b>ABSENT:</b> _____</div>";
+        output+="</div><br>";
+
+        // Invigilator compact table
+        output+="<table class='invTable'>";
+        output+="<tr><td> </td><td>INVIGILATOR-1</td><td>INVIGILATOR-2</td></tr>";
+	output+="<tr><td> SIGNATURE</td><td></td><td></td></tr>";
+        output+="<tr><td>NAME:</td><td></td><td></td></tr>";
+        output+="<tr><td>DESIGNATION:</td><td></td><td></td></tr>";
+        output+="<tr><td>ADDRESS: </td><td> "+centreName+" BANGALORE-560093 </td><td>"+centreName+" BANGALORE-560093</td></tr>";
+        output+="<tr><td>TELEPHONE NO:</td><td></td><td></td></tr>";
+        output+="<tr>";
+        output+="<td style='text-align:left;'>DATE: "+date+"</td>";
+        output+="<td></td>";
+        output+="<td style='text-align: left;'>SIGNATURE OF CENTRE SUPERINTENDENT</td>";
+        output+="</tr>";
+        output+="</table>";
+
+        output+="</div><div style='page-break-after:always'></div>";
+    }
+
+    document.getElementById("printArea").innerHTML=output;
+}
+
+</script>
+
+</body>
+</html>
